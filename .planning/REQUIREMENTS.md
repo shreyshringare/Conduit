@@ -126,4 +126,71 @@ additive and should not be claimed in interviews until their gates
 
 ## Traceability
 
-(Filled in by roadmap creation — maps each REQ-ID to its phase.)
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| PROTOCOL-01 | Phase 1 | Pending |
+| PROTOCOL-02 | Phase 1 | Pending |
+| PROTOCOL-03 | Phase 1 | Pending |
+| PROTOCOL-04 | Phase 1 | Pending |
+| PROTOCOL-05 | Phase 1 | Pending |
+| LOG-01 | Phase 2 | Pending |
+| LOG-02 | Phase 2 | Pending |
+| LOG-06 | Phase 2 | Pending |
+| LOG-03 | Phase 3 | Pending |
+| LOG-04 | Phase 3 | Pending |
+| LOG-05 | Phase 3 | Pending |
+| RATELIMIT-01 | Phase 4 | Pending |
+| RATELIMIT-02 | Phase 4 | Pending |
+| RATELIMIT-03 | Phase 4 | Pending |
+| BROKER-01 | Phase 5 | Pending |
+| BROKER-02 | Phase 5 | Pending |
+| BROKER-03 | Phase 5 | Pending |
+| BROKER-04 | Phase 5 | Pending |
+| BROKER-05 | Phase 5 | Pending |
+| BROKER-06 | Phase 5 | Pending |
+| BROKER-07 | Phase 5 | Pending |
+| CLIENT-01 | Phase 6 | Pending |
+| CLIENT-02 | Phase 6 | Pending |
+| CLIENT-03 | Phase 6 | Pending |
+| BENCH-01 | Phase 7 | Pending |
+| BENCH-02 | Phase 7 | Pending |
+| BENCH-03 | Phase 7 | Pending |
+| RULES-01 | Phase 8 | Pending |
+| RULES-02 | Phase 8 | Pending |
+| RULES-03 | Phase 8 | Pending |
+| RULES-04 | Phase 9 | Pending |
+| RULES-05 | Phase 9 | Pending |
+| RULES-06 | Phase 9 | Pending |
+| VELOCITY-01 | Phase 10 | Pending |
+| VELOCITY-02 | Phase 10 | Pending |
+| VELOCITY-03 | Phase 10 | Pending |
+| CIRCUIT-01 | Phase 11 | Pending |
+| CIRCUIT-02 | Phase 11 | Pending |
+| CIRCUIT-03 | Phase 11 | Pending |
+| CIRCUIT-04 | Phase 11 | Pending |
+| CIRCUIT-05 | Phase 11 | Pending |
+| ENGINE-01 | Phase 12 | Pending |
+| ENGINE-02 | Phase 12 | Pending |
+| ENGINE-03 | Phase 12 | Pending |
+| ENGINE-04 | Phase 12 | Pending |
+| ENGINE-05 | Phase 12 | Pending |
+| INTEGRATION-01 | Phase 13 | Pending |
+| INTEGRATION-02 | Phase 13 | Pending |
+| INTEGRATION-03 | Phase 13 | Pending |
+| SPRING-01 | Phase 14 | Pending |
+| SPRING-02 | Phase 14 | Pending |
+| DOCS-01 | Phase 15 | Pending |
+| DOCS-02 | Phase 15 | Pending |
+| DOCS-03 | Phase 15 (broker/MerchantRisk portion); completed by Phase 18 (RingWatch portion) | Pending |
+| RAFT-01 | Phase 16 | Pending |
+| RAFT-02 | Phase 16 | Pending |
+| CLUSTER-01 | Phase 17 | Pending |
+| CLUSTER-02 | Phase 17 | Pending |
+| CLUSTER-03 | Phase 17 | Pending |
+| RINGWATCH-01 | Phase 18 | Pending |
+| RINGWATCH-02 | Phase 18 | Pending |
+| RINGWATCH-03 | Phase 18 | Pending |
+| MCP-01 | Phase 19 | Pending |
+| MCP-02 | Phase 19 | Pending |
+
+**Coverage:** 54/54 v1 requirements mapped (Phases 1-15) + 10/10 v2 requirements mapped (Phases 16-19) = 64/64 total, no orphans. DOCS-03's RingWatch metric surface is completed by Phase 18; its primary traceability phase is 15.
