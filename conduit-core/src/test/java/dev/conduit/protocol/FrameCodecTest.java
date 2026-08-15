@@ -84,6 +84,26 @@ class FrameCodecTest {
             .isInstanceOf(IOException.class);
     }
 
+    @Test
+    void corruptFrameWithNegativePayloadLengthThrowsIOException() throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(out);
+        dos.writeInt(-5);
+        dos.writeShort(MessageTypes.PRODUCE_REQUEST);
+        dos.writeInt(1);
+        dos.flush();
+
+        ByteArrayInputStream in = new ByteArrayInputStream(out.toByteArray());
+
+        assertThatThrownBy(() -> decoder.decodeRequest(in))
+            .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void roundTripsTopicWithMultiByteUtf8Characters() throws IOException {
+        assertRoundTrip(new ProduceRequest("订单-topic-ü", 0, false, new byte[]{42}));
+    }
+
     private void assertRoundTrip(BrokerMessage original) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         encoder.encodeRequest(11, original, out);

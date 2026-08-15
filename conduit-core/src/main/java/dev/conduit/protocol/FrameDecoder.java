@@ -6,7 +6,25 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+/**
+ * WHY BOUNDED-BUFFER PARSING (read payload fully, then parse from memory):
+ * The frame header's payload_length caps exactly how many bytes this frame
+ * owns. Reading them all into a byte[] first means a malformed inner field
+ * (bogus string length, truncated struct) can only exhaust that bounded
+ * buffer — EOFException, an IOException — and can never over-read into the
+ * next frame's bytes on the shared socket stream.
+ *
+ * WHY default -> IOException HERE BUT NOT IN FrameEncoder:
+ * The encoder switches over sealed types, so the compiler proves
+ * exhaustiveness at build time. The decoder switches over a wire short —
+ * an open domain the compiler can't close — so unknown values are a
+ * runtime protocol error, handled as a rejected frame, not a crash.
+ */
 public final class FrameDecoder {
+
+    // 16 MiB — generous ceiling for a single frame; a length beyond this is
+    // corruption or abuse, not a legitimate message.
+    private static final int MAX_PAYLOAD_BYTES = 16 * 1024 * 1024;
 
     public record DecodedRequest(int correlationId, BrokerMessage message) {
     }
@@ -19,6 +37,10 @@ public final class FrameDecoder {
         int payloadLength = dis.readInt();
         short messageType = dis.readShort();
         int correlationId = dis.readInt();
+        if (payloadLength < 0 || payloadLength > MAX_PAYLOAD_BYTES) {
+            throw new IOException("Invalid payload length " + payloadLength
+                + " (correlationId=" + correlationId + ")");
+        }
         byte[] payload = new byte[payloadLength];
         dis.readFully(payload);
 
@@ -74,7 +96,8 @@ public final class FrameDecoder {
                 int partitions = payloadIn.readInt();
                 yield new TopicCreateRequest(topic, partitions);
             }
-            default -> throw new IOException("Unknown request message type: " + messageType);
+            default -> throw new IOException("Unknown request message type: " + messageType
+                + " (correlationId=" + correlationId + ")");
         };
         return new DecodedRequest(correlationId, message);
     }
@@ -84,6 +107,10 @@ public final class FrameDecoder {
         int payloadLength = dis.readInt();
         short messageType = dis.readShort();
         int correlationId = dis.readInt();
+        if (payloadLength < 0 || payloadLength > MAX_PAYLOAD_BYTES) {
+            throw new IOException("Invalid payload length " + payloadLength
+                + " (correlationId=" + correlationId + ")");
+        }
         byte[] payload = new byte[payloadLength];
         dis.readFully(payload);
 
@@ -111,13 +138,17 @@ public final class FrameDecoder {
                 long retryAfterMs = payloadIn.readLong();
                 yield new RateLimitedResponse(retryAfterMs);
             }
-            default -> throw new IOException("Unknown response message type: " + messageType);
+            default -> throw new IOException("Unknown response message type: " + messageType
+                + " (correlationId=" + correlationId + ")");
         };
         return new DecodedResponse(correlationId, response);
     }
 
     private String readString(DataInputStream in) throws IOException {
         short length = in.readShort();
+        if (length < 0) {
+            throw new IOException("Invalid string length " + length);
+        }
         byte[] bytes = new byte[length];
         in.readFully(bytes);
         return new String(bytes, StandardCharsets.UTF_8);
