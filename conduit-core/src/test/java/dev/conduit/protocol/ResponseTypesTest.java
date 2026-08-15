@@ -32,4 +32,30 @@ class ResponseTypesTest {
         assertThatThrownBy(() -> new RateLimitedResponse(0))
             .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void fetchResponseIsNotAffectedByMutatingSourceArrayAfterConstruction() {
+        byte[] source = {1, 2, 3};
+        FetchResponse response = new FetchResponse(0, source, null);
+
+        source[0] = 99;
+
+        assertThat(response.payload()).containsExactly((byte) 1, (byte) 2, (byte) 3);
+    }
+
+    @Test
+    void fetchResponsePayloadAccessorReturnsFreshCopyEachCall() {
+        FetchResponse response = new FetchResponse(0, new byte[]{1, 2, 3}, null);
+
+        byte[] firstCall = response.payload();
+        firstCall[0] = 99;
+
+        assertThat(response.payload()).containsExactly((byte) 1, (byte) 2, (byte) 3);
+    }
+
+    @Test
+    void fetchResponseTreatsNullPayloadAsEmpty() {
+        FetchResponse response = new FetchResponse(-1, null, "not found");
+        assertThat(response.payload()).isEmpty();
+    }
 }

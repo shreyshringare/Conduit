@@ -23,7 +23,7 @@ public record FetchResponse(long offset, byte[] payload, String errorMessage)
         if (offset < -1) {
             throw new IllegalArgumentException("offset must be >= -1");
         }
-        payload = payload.clone();
+        payload = payload == null ? new byte[0] : payload.clone();
     }
 
     @Override
