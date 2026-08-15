@@ -16,6 +16,12 @@ public record ProduceRequest(String topic, int partition, boolean requiresAck, b
         if (payload == null || payload.length == 0) {
             throw new IllegalArgumentException("payload must not be empty");
         }
+        payload = payload.clone();
+    }
+
+    @Override
+    public byte[] payload() {
+        return payload.clone();
     }
 
     /*
