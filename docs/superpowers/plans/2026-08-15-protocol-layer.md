@@ -847,6 +847,18 @@ Expected: COMPILATION FAILURE — `BrokerResponse`, `ProduceResponse`, `FetchRes
 ```java
 package dev.conduit.protocol;
 
+/**
+ * WHY SEALED INTERFACE:
+ * Mirrors BrokerMessage's closed-set design on the response side — any
+ * exhaustive switch over BrokerResponse (FrameEncoder, and later
+ * ConduitProducer/ConduitConsumer on the client) is compiler-checked.
+ *
+ * WHY NOT A SINGLE RESPONSE TYPE WITH AN ERROR FLAG:
+ * A single generic "Response" record with nullable fields for every
+ * possible response shape would let a decoder produce a ProduceResponse
+ * with a populated payload field that means nothing. Three distinct
+ * record shapes make the impossible states unrepresentable.
+ */
 public sealed interface BrokerResponse
     permits ProduceResponse, FetchResponse, RateLimitedResponse {
 }
@@ -857,6 +869,20 @@ public sealed interface BrokerResponse
 ```java
 package dev.conduit.protocol;
 
+/**
+ * WHY offset >= -1 (NOT >= 0):
+ * -1 is the reserved sentinel for "produce failed" — errorMessage will be
+ * non-null whenever offset is -1. Rejecting anything below -1 in the
+ * compact constructor still fails fast on genuinely impossible values
+ * (a corrupt decode, a caller passing a bogus negative offset) while
+ * leaving the one meaningful sentinel value constructible.
+ *
+ * WHY NOT A SEPARATE ProduceError TYPE:
+ * Splitting into ProduceResponse/ProduceError would mean FrameEncoder and
+ * every consumer would need to handle two response shapes for one
+ * request type. A nullable errorMessage field keeps "success" and
+ * "failure" as one type with a boolean-ish discriminant (hasError()).
+ */
 public record ProduceResponse(long offset, String errorMessage) implements BrokerResponse {
 
     public ProduceResponse {
@@ -879,6 +905,19 @@ package dev.conduit.protocol;
 import java.util.Arrays;
 import java.util.Objects;
 
+/**
+ * WHY DEFENSIVE COPY ON payload:
+ * Task 2's review caught the same shape of bug on ProduceRequest.payload —
+ * a byte[] record field is mutable through both the constructor argument
+ * and the generated accessor unless explicitly cloned on both sides.
+ * Cloning on write and on read here closes that hole before it ships,
+ * rather than after a reviewer finds it a second time.
+ *
+ * WHY CUSTOM equals/hashCode:
+ * Same reason as ProduceRequest — the record-generated equals() would
+ * compare payload by reference, breaking the round-trip codec test's
+ * equality assertion on decoded vs. original responses.
+ */
 public record FetchResponse(long offset, byte[] payload, String errorMessage)
     implements BrokerResponse {
 
@@ -886,6 +925,12 @@ public record FetchResponse(long offset, byte[] payload, String errorMessage)
         if (offset < -1) {
             throw new IllegalArgumentException("offset must be >= -1");
         }
+        payload = payload.clone();
+    }
+
+    @Override
+    public byte[] payload() {
+        return payload.clone();
     }
 
     public boolean hasError() {
@@ -913,6 +958,19 @@ public record FetchResponse(long offset, byte[] payload, String errorMessage)
 ```java
 package dev.conduit.protocol;
 
+/**
+ * WHY retryAfterMs > 0 (STRICTLY POSITIVE):
+ * A RateLimitedResponse only ever exists to tell a client how long to
+ * back off. A zero or negative backoff is meaningless — the caller
+ * would busy-loop retrying immediately, defeating the rate limiter's
+ * entire purpose.
+ *
+ * WHY NOT REUSE ProduceResponse's errorMessage FIELD FOR THIS:
+ * Rate limiting isn't an error condition on the request itself — the
+ * request was well-formed and would have succeeded. A distinct response
+ * type keeps "retry me later" and "this request failed" as different,
+ * non-conflatable signals for the client SDK's retry policy to branch on.
+ */
 public record RateLimitedResponse(long retryAfterMs) implements BrokerResponse {
 
     public RateLimitedResponse {
