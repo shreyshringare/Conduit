@@ -1,0 +1,35 @@
+package dev.conduit.protocol;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ResponseTypesTest {
+
+    @Test
+    void produceResponseRejectsOffsetBelowNegativeOne() {
+        assertThatThrownBy(() -> new ProduceResponse(-2, null))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void produceResponseHasErrorReflectsErrorMessage() {
+        assertThat(new ProduceResponse(5, null).hasError()).isFalse();
+        assertThat(new ProduceResponse(-1, "boom").hasError()).isTrue();
+    }
+
+    @Test
+    void fetchResponseEqualsComparesPayloadByValue() {
+        FetchResponse a = new FetchResponse(0, new byte[]{1, 2, 3}, null);
+        FetchResponse b = new FetchResponse(0, new byte[]{1, 2, 3}, null);
+        assertThat(a).isEqualTo(b);
+        assertThat(a.hashCode()).isEqualTo(b.hashCode());
+    }
+
+    @Test
+    void rateLimitedResponseRejectsNonPositiveRetry() {
+        assertThatThrownBy(() -> new RateLimitedResponse(0))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+}
