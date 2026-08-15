@@ -5,16 +5,16 @@
 See: .planning/PROJECT.md (updated 2026-08-15)
 
 **Core value:** A single-node Conduit broker with real TCP wire protocol, memory-mapped durable log storage, and a MerchantRisk engine meeting its p999 < 200ms SLA — fully benchmarked, fully tested, fully explainable — must work. Raft/cluster features are additive.
-**Current focus:** Phase 1 — Protocol Layer
+**Current focus:** Phase 2 — Segment File Storage
 
 ## Current Position
 
-Phase: 1 of 19 (Protocol Layer)
-Plan: complete (executed via superpowers plan docs/superpowers/plans/2026-08-15-protocol-layer.md)
-Status: Executed — Phase C1 gate passing
-Last activity: 2026-08-15 — Phase 1 (Protocol Layer) executed and gate-verified: Maven 5-module reactor scaffolded; sealed BrokerMessage (8 request records) + sealed BrokerResponse (3 response records) with compact-constructor validation, defensive byte[] copies, and WHY comments; FrameEncoder/FrameDecoder round-trip codec with bounded-buffer parsing, negative/oversized-length rejection, and exhaustive sealed-type switches. FrameCodecTest 12/12, full conduit-core suite 31/31, reactor-wide mvn clean compile green across all 6 builds. Commits: 0ecd7ec, fc3dec6, 3352247, 1f707f6, fc28384, fee7710, 661caf6.
+Phase: 2 of 19 (Segment File Storage)
+Plan: complete (executed via superpowers plan docs/superpowers/plans/2026-08-16-segment-file.md)
+Status: Executed — Phase C2 gate passing
+Last activity: 2026-08-16 — Phase 2 (Segment File Storage) executed and gate-verified: SegmentFile.java with FileChannel loop-write appends, MappedByteBuffer zero-copy reads, TreeMap<offset,bytePos> in-memory index rebuilt on reopen, isFull() advisory check. SegmentFileTest 7/7, full conduit-core suite 38/38, reactor-wide compile green. Commits: c68bdc6 (.gitignore), 210e01b (SegmentFile).
 
-Progress: [█░░░░░░░░░] 5% (1/19 phases)
+Progress: [██░░░░░░░░] 10% (2/19 phases)
 
 ## Performance Metrics
 
@@ -65,7 +65,7 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-08-15
-Stopped at: Phase 1 (Protocol Layer) executed, gate passed (FrameCodecTest 12/12, module 31/31). Next: Phase 2 — Segment File Storage (log/SegmentFile.java per CLAUDE.build-manual.md Phase C2)
+Stopped at: Phase 2 (Segment File Storage) executed, gate passed (SegmentFileTest 7/7, module 38/38). Next: Phase 3 — Partition Log + Index (log/SparseOffsetIndex.java, log/PartitionLog.java, log/LogRetentionManager.java)
 Resume file: None
 
 ## Toolchain Note
