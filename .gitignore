@@ -1,0 +1,22 @@
+# Maven build output
+target/
+*.class
+
+# jqwik property-based testing database
+.jqwik-database
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# JMH benchmark runner jar (built artifact, not source)
+conduit-bench/target/
+
+# RocksDB data (created at runtime)
+data/
+rocksdb/
