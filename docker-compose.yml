@@ -1,0 +1,129 @@
+version: "3.9"
+
+# WHY 3-node broker cluster:
+# Raft-lite requires a majority quorum for leader election (2 of 3 nodes).
+# Three nodes tolerate one failure without losing write availability.
+# Single-node mode is simpler but can't demonstrate fault tolerance.
+# Note: single-node (conduit-1 only) works today; Raft wiring is Phase C8.
+
+services:
+  # ── Conduit broker nodes ────────────────────────────────────────────────────
+  conduit-1:
+    build:
+      context: .
+      dockerfile: Dockerfile.broker
+    container_name: conduit-1
+    ports:
+      - "9092:9092"    # TCP broker protocol
+      - "8080:8080"    # Prometheus metrics
+    environment:
+      NODE_ID: broker-1
+      PORT: 9092
+      METRICS_PORT: 8080
+      LOG_DIR: /data/conduit
+    volumes:
+      - conduit-1-data:/data/conduit
+    networks:
+      - conduit-net
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9092"]
+      interval: 5s
+      retries: 5
+
+  conduit-2:
+    build:
+      context: .
+      dockerfile: Dockerfile.broker
+    container_name: conduit-2
+    ports:
+      - "9093:9092"
+      - "8081:8080"
+    environment:
+      NODE_ID: broker-2
+      PORT: 9092
+      METRICS_PORT: 8080
+      LOG_DIR: /data/conduit
+    volumes:
+      - conduit-2-data:/data/conduit
+    networks:
+      - conduit-net
+
+  conduit-3:
+    build:
+      context: .
+      dockerfile: Dockerfile.broker
+    container_name: conduit-3
+    ports:
+      - "9094:9092"
+      - "8082:8080"
+    environment:
+      NODE_ID: broker-3
+      PORT: 9092
+      METRICS_PORT: 8080
+      LOG_DIR: /data/conduit
+    volumes:
+      - conduit-3-data:/data/conduit
+    networks:
+      - conduit-net
+
+  # ── MerchantRisk REST API ────────────────────────────────────────────────────
+  merchantrisk-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: merchantrisk-api
+    ports:
+      - "8090:8090"
+    environment:
+      MERCHANTRISK_RULES_PATH: merchantrisk-rules.yml
+      SERVER_PORT: 8090
+    depends_on:
+      conduit-1:
+        condition: service_healthy
+    networks:
+      - conduit-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8090/v1/health"]
+      interval: 10s
+      retries: 5
+
+  # ── Prometheus ───────────────────────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.50.1
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+    networks:
+      - conduit-net
+
+  # ── Grafana ──────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:10.3.3
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: conduit
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - conduit-net
+
+volumes:
+  conduit-1-data:
+  conduit-2-data:
+  conduit-3-data:
+  grafana-data:
+
+networks:
+  conduit-net:
+    driver: bridge

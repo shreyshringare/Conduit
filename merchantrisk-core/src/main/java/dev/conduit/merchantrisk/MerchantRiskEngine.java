@@ -5,6 +5,7 @@ import dev.conduit.merchantrisk.api.TransactionContext;
 import dev.conduit.merchantrisk.api.TransactionRequest;
 import dev.conduit.merchantrisk.circuit.CircuitBreakerConfig;
 import dev.conduit.merchantrisk.circuit.MerchantCircuitBreaker;
+import dev.conduit.merchantrisk.event.RiskEventPublisher;
 import dev.conduit.merchantrisk.rules.RiskRule;
 import dev.conduit.merchantrisk.rules.RuleEvaluator;
 import dev.conduit.merchantrisk.rules.RuleLoader;
@@ -37,12 +38,14 @@ public class MerchantRiskEngine {
     private final RuleEvaluator evaluator;
     private final MerchantCircuitBreaker circuitBreaker;
     private final SlidingWindowVelocityChecker velocityChecker;
+    private final RiskEventPublisher publisher; // nullable — null means standalone mode
 
     private MerchantRiskEngine(Builder builder) {
         this.ruleLoader = builder.ruleLoader;
         this.evaluator = new RuleEvaluator();
         this.circuitBreaker = builder.circuitBreaker;
         this.velocityChecker = builder.velocityChecker;
+        this.publisher = builder.publisher;
     }
 
     public RiskDecision evaluate(TransactionRequest request) {
@@ -51,8 +54,10 @@ public class MerchantRiskEngine {
         // 1. Circuit breaker — short-circuit if merchant is in OPEN state
         if (circuitBreaker.isOpen(request.merchantId())) {
             long ms = System.currentTimeMillis() - start;
-            return new RiskDecision.Block(request.merchantId(),
+            var blocked = new RiskDecision.Block(request.merchantId(),
                 "Circuit breaker OPEN — merchant blocked during cooldown", "circuit_breaker", ms);
+            if (publisher != null) publisher.publishDecision(blocked);
+            return blocked;
         }
 
         TransactionContext ctx = request.toContext();
@@ -69,7 +74,9 @@ public class MerchantRiskEngine {
                 long ms = System.currentTimeMillis() - start;
                 if ("BLOCK".equalsIgnoreCase(rule.action())) {
                     circuitBreaker.recordOutcome(request.merchantId(), true);
-                    return new RiskDecision.Block(request.merchantId(), rule.reason(), rule.id(), ms);
+                    var blocked = new RiskDecision.Block(request.merchantId(), rule.reason(), rule.id(), ms);
+                    if (publisher != null) publisher.publishDecision(blocked);
+                    return blocked;
                 }
                 if ("FLAG".equalsIgnoreCase(rule.action()) && pendingFlag == null) {
                     pendingFlag = new RiskDecision.Flag(request.merchantId(), rule.reason(), rule.id(), ms);
@@ -84,8 +91,10 @@ public class MerchantRiskEngine {
                 long ms = System.currentTimeMillis() - start;
                 if ("BLOCK".equalsIgnoreCase(vr.action())) {
                     circuitBreaker.recordOutcome(request.merchantId(), true);
-                    return new RiskDecision.Block(request.merchantId(),
+                    var blocked = new RiskDecision.Block(request.merchantId(),
                         "Velocity limit exceeded: " + vr.id(), vr.id(), ms);
+                    if (publisher != null) publisher.publishDecision(blocked);
+                    return blocked;
                 }
                 if (pendingFlag == null) {
                     pendingFlag = new RiskDecision.Flag(request.merchantId(),
@@ -95,13 +104,16 @@ public class MerchantRiskEngine {
         }
 
         long ms = System.currentTimeMillis() - start;
+        RiskDecision decision;
         if (pendingFlag != null) {
             circuitBreaker.recordOutcome(request.merchantId(), true);
-            return new RiskDecision.Flag(request.merchantId(), pendingFlag.reason(), pendingFlag.ruleId(), ms);
+            decision = new RiskDecision.Flag(request.merchantId(), pendingFlag.reason(), pendingFlag.ruleId(), ms);
+        } else {
+            circuitBreaker.recordOutcome(request.merchantId(), false);
+            decision = new RiskDecision.Allow(request.merchantId(), ms);
         }
-
-        circuitBreaker.recordOutcome(request.merchantId(), false);
-        return new RiskDecision.Allow(request.merchantId(), ms);
+        if (publisher != null) publisher.publishDecision(decision);
+        return decision;
     }
 
     private String buildVelocityKey(VelocityRule vr, TransactionRequest req) {
@@ -125,6 +137,7 @@ public class MerchantRiskEngine {
         private final RuleLoader ruleLoader;
         private MerchantCircuitBreaker circuitBreaker;
         private SlidingWindowVelocityChecker velocityChecker;
+        private RiskEventPublisher publisher;
 
         private Builder(String rulesPath) {
             this.ruleLoader = new RuleLoader(rulesPath);
@@ -141,10 +154,24 @@ public class MerchantRiskEngine {
             return this;
         }
 
+        /** Wire async decision publishing to a running Conduit broker. */
+        public Builder conduitBroker(String host, int port) {
+            try {
+                this.publisher = new RiskEventPublisher(host, port);
+            } catch (Exception e) {
+                throw new RuntimeException("Failed to connect RiskEventPublisher to " + host + ":" + port, e);
+            }
+            return this;
+        }
+
         public MerchantRiskEngine build() {
             CircuitBreakerConfig cbConfig = ruleLoader.getCircuitBreakerConfig();
             if (circuitBreaker == null) {
-                circuitBreaker = new MerchantCircuitBreaker(cbConfig);
+                // Wire circuit event publishing into the breaker if a publisher is configured.
+                // The lambda captures 'publisher' — null-safe because we check before calling.
+                circuitBreaker = publisher != null
+                    ? new MerchantCircuitBreaker(cbConfig, e -> publisher.publishCircuitEvent(e))
+                    : new MerchantCircuitBreaker(cbConfig);
             }
             if (velocityChecker == null) {
                 // Use the first velocity rule's config as default; all rules share one checker instance

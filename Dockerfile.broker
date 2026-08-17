@@ -1,0 +1,52 @@
+# WHY multi-stage build:
+# Stage 1 (builder) has Maven + JDK — large image (~600MB). Stage 2 (runtime)
+# only has JRE + the compiled JAR — ~200MB. Multi-stage keeps the final image
+# small: fewer attack surface, faster pulls, smaller layer cache misses.
+#
+# WHY eclipse-temurin:21-jdk for build, jre for runtime:
+# temurin is the Adoptium OpenJDK distribution — LTS, free, widely used in
+# production. The JRE variant excludes javac, jlink, etc. — tools only needed
+# at build time.
+
+# ── Stage 1: Build ──────────────────────────────────────────────────────────
+FROM eclipse-temurin:21-jdk-jammy AS builder
+
+WORKDIR /build
+COPY pom.xml .
+COPY conduit-core/pom.xml conduit-core/
+COPY conduit-client/pom.xml conduit-client/
+COPY conduit-bench/pom.xml conduit-bench/
+COPY merchantrisk-core/pom.xml merchantrisk-core/
+COPY merchantrisk-spring/pom.xml merchantrisk-spring/
+
+# Download dependencies first (cached layer if pom.xml unchanged)
+RUN mvn dependency:go-offline -q 2>/dev/null || true
+
+COPY conduit-core/src conduit-core/src
+COPY conduit-client/src conduit-client/src
+
+RUN mvn package -pl conduit-core -DskipTests -q
+
+# ── Stage 2: Runtime ────────────────────────────────────────────────────────
+FROM eclipse-temurin:21-jre-jammy
+
+RUN apt-get update && apt-get install -y --no-install-recommends netcat-openbsd && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY --from=builder /build/conduit-core/target/conduit-core-1.0-SNAPSHOT.jar app.jar
+
+VOLUME ["/data/conduit"]
+
+ENV NODE_ID=broker-1
+ENV PORT=9092
+ENV METRICS_PORT=8080
+ENV LOG_DIR=/data/conduit
+
+EXPOSE 9092 8080
+
+# --enable-preview required for StructuredTaskScope (preview in Java 21)
+CMD ["java", "--enable-preview", \
+     "-jar", "app.jar", \
+     "--node-id", "${NODE_ID}", \
+     "--port", "${PORT}", \
+     "--metrics-port", "${METRICS_PORT}"]

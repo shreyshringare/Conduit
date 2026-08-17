@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+# WHY scrape all three broker nodes separately (not via service discovery):
+# Each broker has distinct node_id metrics labels. Scraping all three gives
+# per-node visibility: messages_produced_total{node="broker-1"} vs broker-2.
+# A single scrape endpoint would require a sidecar proxy — more moving parts
+# with no benefit for a 3-node cluster.
+
+scrape_configs:
+  - job_name: conduit-broker-1
+    static_configs:
+      - targets: ["conduit-1:8080"]
+    labels:
+      node: broker-1
+
+  - job_name: conduit-broker-2
+    static_configs:
+      - targets: ["conduit-2:8080"]
+    labels:
+      node: broker-2
+
+  - job_name: conduit-broker-3
+    static_configs:
+      - targets: ["conduit-3:8080"]
+    labels:
+      node: broker-3
+
+  - job_name: merchantrisk-api
+    static_configs:
+      - targets: ["merchantrisk-api:8090"]
