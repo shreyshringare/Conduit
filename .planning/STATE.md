@@ -5,16 +5,16 @@
 See: .planning/PROJECT.md (updated 2026-08-15)
 
 **Core value:** A single-node Conduit broker with real TCP wire protocol, memory-mapped durable log storage, and a MerchantRisk engine meeting its p999 < 200ms SLA — fully benchmarked, fully tested, fully explainable — must work. Raft/cluster features are additive.
-**Current focus:** Phase 2 — Segment File Storage
+**Current focus:** Phase 4 — Rate Limiter
 
 ## Current Position
 
-Phase: 2 of 19 (Segment File Storage)
-Plan: complete (executed via superpowers plan docs/superpowers/plans/2026-08-16-segment-file.md)
-Status: Executed — Phase C2 gate passing
-Last activity: 2026-08-16 — Phase 2 (Segment File Storage) executed and gate-verified: SegmentFile.java with FileChannel loop-write appends, MappedByteBuffer zero-copy reads, TreeMap<offset,bytePos> in-memory index rebuilt on reopen, isFull() advisory check. SegmentFileTest 7/7, full conduit-core suite 38/38, reactor-wide compile green. Commits: c68bdc6 (.gitignore), 210e01b (SegmentFile).
+Phase: 4 of 19 (Rate Limiter)
+Plan: complete (executed via superpowers plan docs/superpowers/plans/2026-08-16-partition-log.md for C3)
+Status: Phases C2 and C3 executed; starting C4
+Last activity: 2026-08-16 — Phase C2: SegmentFile 7/7, Phase C3: PartitionLog 6/6 (SparseOffsetIndex+PartitionLog+LogRetentionManager). Cumulative: 13/13, reactor compile green. Commits: c68bdc6, 210e01b, a9cf89c.
 
-Progress: [██░░░░░░░░] 10% (2/19 phases)
+Progress: [███░░░░░░░] 15% (3/19 phases)
 
 ## Performance Metrics
 
@@ -65,7 +65,7 @@ Items acknowledged and carried forward from previous milestone close:
 ## Session Continuity
 
 Last session: 2026-08-15
-Stopped at: Phase 2 (Segment File Storage) executed, gate passed (SegmentFileTest 7/7, module 38/38). Next: Phase 3 — Partition Log + Index (log/SparseOffsetIndex.java, log/PartitionLog.java, log/LogRetentionManager.java)
+Stopped at: Phase C3 executed, gate passed (PartitionLogTest 6/6). Next: Phase C4 — Rate Limiter (ratelimit/TokenBucketRateLimiter.java packed AtomicLong, RateLimitConfig, RateLimitExceededException, ConnectionRateLimits)
 Resume file: None
 
 ## Toolchain Note
