@@ -1,0 +1,14 @@
+server:
+  port: 8090
+
+merchantrisk:
+  rules-path: merchantrisk-rules.yml
+
+conduit:
+  node-id: broker-1
+  port: 9092
+  metrics-port: 8080
+
+logging:
+  level:
+    dev.conduit: INFO

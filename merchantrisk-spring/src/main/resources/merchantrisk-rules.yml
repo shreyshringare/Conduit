@@ -1,0 +1,57 @@
+rules:
+  - id: high_value_international
+    priority: 1
+    condition:
+      and:
+        - field: amount
+          operator: GREATER_THAN
+          value: 50000
+        - field: card_country
+          operator: NOT_EQUALS
+          value: "IN"
+    action: FLAG
+    reason: "High value international transaction"
+
+  - id: new_merchant_large_txn
+    priority: 2
+    condition:
+      and:
+        - field: merchant_age_days
+          operator: LESS_THAN
+          value: 30
+        - field: amount
+          operator: GREATER_THAN
+          value: 10000
+    action: BLOCK
+    reason: "New merchant attempting large transaction"
+
+  - id: suspicious_hour
+    priority: 3
+    condition:
+      and:
+        - field: hour_of_day
+          operator: BETWEEN
+          value: [2, 4]
+        - field: amount
+          operator: GREATER_THAN
+          value: 5000
+    action: FLAG
+    reason: "Late night high-value transaction"
+
+velocity:
+  - id: device_velocity
+    key_fields: [device_id]
+    max_count: 5
+    window_seconds: 60
+    action: FLAG
+
+  - id: merchant_high_value_velocity
+    key_fields: [merchant_id]
+    max_count: 3
+    window_seconds: 300
+    action: BLOCK
+
+circuit_breaker:
+  fraud_rate_threshold: 0.10
+  evaluation_window: 100
+  cooldown_seconds: 300
