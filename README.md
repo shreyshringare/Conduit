@@ -19,8 +19,12 @@ Consumer calls:  ConduitConsumer.poll()  →  ConsumerRecord(offset, topic, payl
 ```bash
 git clone https://github.com/shreyshringare/conduit-platform
 cd conduit-platform
-mvn clean package -DskipTests
+make up       # docker compose up --build -d + waits for health
+make demo     # runs 3 curl commands, pretty-prints results
+make down     # tear down
 ```
+
+Or without Docker:
 
 **MerchantRisk REST API** (Spring Boot on :8090):
 
@@ -171,6 +175,7 @@ Six decisions that aren't obvious until you've hit the problem:
 | I/O throughput | `FileChannel.map()` not `FileOutputStream` | `FileOutputStream.write()` copies bytes: user space → kernel buffer → disk. `MappedByteBuffer` eliminates the user-space copy — reads serve bytes directly from the OS page cache. |
 | Protocol read correctness | `DataInputStream.readFully()` | TCP is a stream, not a message protocol. A single `read()` call can return fewer bytes than requested. `readFully()` blocks until exactly N bytes arrive. |
 | Retry storm | Exponential backoff with **full jitter** | Pure exponential synchronizes retries: all failed producers retry at the same intervals, spiking load exactly when the broker is recovering. Jitter spreads them. |
+| Recursive SCC stack overflow | **Iterative Tarjan** with work-stack Frame | Tarjan's DFS reaches O(V) call depth. With 10,000 merchants, each frame ~64 bytes = 640KB of call stack. Java's default is 512KB → stack overflow. Iterative Frame pattern puts the stack on the heap. |
 | Concurrency without coordination | Virtual thread per connection | A 200-thread pool serving 10,000 producers means each thread cycles through 50 connections, adding scheduling latency. Virtual threads yield on I/O — 10,000 simultaneous blocking reads with as many OS threads as CPUs. |
 
 ---
@@ -214,11 +219,12 @@ Real JMH output committed in [`benchmarks/results.txt`](benchmarks/results.txt).
 | M3 | `SlidingWindowVelocityChecker` — CAS circular buffer, lock-free | 5 | ✓ |
 | M4 | `MerchantCircuitBreaker` — `AtomicReference<CircuitState>`, exactly-one-trip guarantee | 5 | ✓ |
 | M5 | `MerchantRiskEngine` — wires M1–M4, p999 < 200ms SLA verified | 6 | ✓ |
-| M6 | Conduit integration — async decision publish to `merchant.risk.decisions` | — | planned |
+| M6 | `RiskEventPublisher` — async fire-and-forget to `merchant.risk.decisions`, DLQ on failure | — | ✓ |
 | M7 | Spring Boot REST — `POST /v1/evaluate` → `RiskDecision` JSON, curl-tested | — | ✓ |
-| M8 | `docker compose up` — 3-node broker + Prometheus + Grafana | — | planned |
+| M8 | `docker compose up` — 3-node broker + Prometheus + Grafana + Makefile | — | ✓ |
+| RW | RingWatch — `IncrementalGraph` + iterative Tarjan SCC, 8 correctness tests | 8 | ✓ |
 
-**Total: 87 tests. All passing.**
+**Total: 92 tests. All passing.**
 
 ---
 
