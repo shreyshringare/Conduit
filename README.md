@@ -22,7 +22,33 @@ cd conduit-platform
 mvn clean package -DskipTests
 ```
 
-Start the broker:
+**MerchantRisk REST API** (Spring Boot on :8090):
+
+```bash
+mvn spring-boot:run -pl merchantrisk-spring
+```
+
+```bash
+# FLAG: high-value international transaction
+curl -s -X POST http://localhost:8090/v1/evaluate \
+  -H "Content-Type: application/json" \
+  -d '{"merchantId":"m1","deviceId":"d1","amount":75000,"cardCountry":"US","hourOfDay":14,"merchantAgeDays":60,"cardBin":"411111","isInternational":false}' | jq .
+# {"type":"FLAG","merchantId":"m1","reason":"High value international transaction","ruleId":"high_value_international","evaluationMs":6}
+
+# BLOCK: new merchant + large transaction
+curl -s -X POST http://localhost:8090/v1/evaluate \
+  -H "Content-Type: application/json" \
+  -d '{"merchantId":"new-m","deviceId":"d1","amount":15000,"cardCountry":"IN","hourOfDay":14,"merchantAgeDays":10,"cardBin":"411111","isInternational":false}' | jq .
+# {"type":"BLOCK","merchantId":"new-m","reason":"New merchant attempting large transaction","ruleId":"new_merchant_large_txn","evaluationMs":5}
+
+# ALLOW: low-value domestic
+curl -s -X POST http://localhost:8090/v1/evaluate \
+  -H "Content-Type: application/json" \
+  -d '{"merchantId":"safe-m","deviceId":"d1","amount":500,"cardCountry":"IN","hourOfDay":14,"merchantAgeDays":90,"cardBin":"411111","isInternational":false}' | jq .
+# {"type":"ALLOW","merchantId":"safe-m","evaluationMs":2}
+```
+
+**Conduit broker** (TCP on :9092):
 
 ```bash
 java --enable-preview \
@@ -30,24 +56,21 @@ java --enable-preview \
   dev.conduit.Main --node-id broker-1 --port 9092 --metrics-port 8080
 ```
 
-Produce and consume from another process:
-
 ```java
 // Producer
 var producer = new ConduitProducer(ProducerConfig.defaults("localhost", 9092));
 Future<Long> offset = producer.send("payments", 0, "hello".getBytes());
-System.out.println("Written at offset: " + offset.get()); // offset: 0
+System.out.println("Written at offset: " + offset.get()); // 0
 
-// Consumer — reads from committed offset, heartbeats every 3s
+// Consumer — lazy join, heartbeats every 3s on a virtual thread
 var consumer = new ConduitConsumer(new ConsumerConfig(
-    "localhost", 9092, "payments", "group-1", OffsetReset.EARLIEST, 1000
-));
+    "localhost", 9092, "payments", "group-1", OffsetReset.EARLIEST, 1000));
 List<ConsumerRecord> records = consumer.poll();
 System.out.println(new String(records.get(0).payload())); // "hello"
 consumer.commitOffset();
 ```
 
-Run the JMH benchmarks:
+**JMH benchmarks:**
 
 ```bash
 mvn clean package -pl conduit-bench -DskipTests
@@ -55,7 +78,7 @@ java --enable-preview -jar conduit-bench/target/benchmarks.jar -wi 3 -i 5 -f 1
 # Results in benchmarks/results.txt
 ```
 
-Prometheus metrics:
+**Prometheus metrics:**
 
 ```bash
 curl http://localhost:8080/metrics
@@ -186,16 +209,16 @@ Real JMH output committed in [`benchmarks/results.txt`](benchmarks/results.txt).
 | C5 | `Broker` — virtual thread accept loop, `StructuredTaskScope`, `BrokerConnectionHandler` | 3 | ✓ |
 | C6 | Client SDK — `ConduitProducer` (batching, jitter retry), `ConduitConsumer` (heartbeat) | 3 | ✓ |
 | C7 | JMH benchmarks — produce throughput (1KiB: 57K msg/s), fetch latency (p50: 147µs) | — | ✓ |
-| M1 | `RuleCondition` sealed hierarchy, exhaustive `RuleEvaluator` | — | planned |
-| M2 | YAML DSL rule loader (SnakeYAML → `RiskRule` list) | — | planned |
-| M3 | `SlidingWindowVelocityChecker` — CAS circular buffer, lock-free | — | planned |
-| M4 | `MerchantCircuitBreaker` — `AtomicReference<CircuitState>`, CAS transitions | — | planned |
-| M5 | `MerchantRiskEngine` — wires M1–M4, p999 < 200ms SLA | — | planned |
+| M1 | `RuleCondition` sealed hierarchy, exhaustive `RuleEvaluator` | 9 | ✓ |
+| M2 | YAML DSL rule loader (SnakeYAML → `RiskRule` list, hot reload) | 7 | ✓ |
+| M3 | `SlidingWindowVelocityChecker` — CAS circular buffer, lock-free | 5 | ✓ |
+| M4 | `MerchantCircuitBreaker` — `AtomicReference<CircuitState>`, exactly-one-trip guarantee | 5 | ✓ |
+| M5 | `MerchantRiskEngine` — wires M1–M4, p999 < 200ms SLA verified | 6 | ✓ |
 | M6 | Conduit integration — async decision publish to `merchant.risk.decisions` | — | planned |
-| M7 | Spring Boot demo — `POST /evaluate` → `RiskDecision` JSON | — | planned |
+| M7 | Spring Boot REST — `POST /v1/evaluate` → `RiskDecision` JSON, curl-tested | — | ✓ |
 | M8 | `docker compose up` — 3-node broker + Prometheus + Grafana | — | planned |
 
-**Total: 55 tests. All passing.**
+**Total: 87 tests. All passing.**
 
 ---
 
@@ -219,10 +242,11 @@ Every feature is used where it gives a concrete benefit, not for novelty.
 
 | Use case | How |
 |----------|-----|
+| **Payment risk API** | `POST /v1/evaluate` with `TransactionRequest` → `RiskDecision` (ALLOW/FLAG/BLOCK) in < 200ms — works today via `mvn spring-boot:run` |
 | Event-driven microservices | Route events between services over `ConduitProducer`/`ConduitConsumer` — same consumer group semantics as Kafka |
-| Payment fraud detection | Wire `MerchantRiskEngine` (M1–M5) to consume from `merchant.transactions` — decisions published to `merchant.risk.decisions` |
 | Fraud ring detection | `RingWatch` subscribes to transactions, runs iterative Tarjan SCC over a sliding window — detected rings published to `fraud.alerts` |
 | Observability pipeline | Produce structured log events to a topic; consumers index to Elasticsearch, Prometheus, or S3 |
+| Dynamic rules without redeploy | `RuleLoader.reload()` picks up a modified `merchantrisk-rules.yml` at runtime — no restart needed |
 | Multi-model A/B testing | Shard traffic by partition — consumer group A reads partition 0, group B reads partition 1 |
 
 ---
