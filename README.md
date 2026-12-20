@@ -2,14 +2,25 @@
 
 > A distributed message broker and payment fraud engine built from scratch in Java 21 — custom binary TCP protocol, memory-mapped log storage, virtual thread per connection, token bucket rate limiter in a single packed `AtomicLong`.
 
+| **57,169 msg/s** produce (1 KiB, with ACK) | **0.147 ms** p50 · **0.411 ms** p99 fetch | **92 tests** passing | **Java 21** — no Kafka, Netty or Spring in the broker |
+|---|---|---|---|
+
+<sub>JMH 1.37, JDK 21, localhost — raw output in [`benchmarks/results.txt`](benchmarks/results.txt).</sub>
+
 Most portfolio projects call a library and call it done. Conduit is the thing *underneath* the library — every layer you'd normally get for free from Kafka or RabbitMQ, hand-rolled to understand exactly how it works.
 
-```
-Producer calls:  ConduitProducer.send("merchant.transactions", payload)
-                              ↓
-Conduit handles: frame encode → TCP → rate limit → MappedByteBuffer append → ACK
-                              ↓
-Consumer calls:  ConduitConsumer.poll()  →  ConsumerRecord(offset, topic, payload)
+```mermaid
+flowchart LR
+    P["ConduitProducer<br/>batching · retry + jitter"] -->|"binary TCP frame<br/>[len][type][corrId][payload]"| B
+    subgraph B["Broker — one virtual thread per connection"]
+        direction TB
+        D["FrameDecoder → sealed BrokerMessage<br/>exhaustive switch"] --> R["Token bucket<br/>one packed AtomicLong, CAS"]
+        R --> L["PartitionLog<br/>MappedByteBuffer segments<br/>sparse offset index"]
+    end
+    L -->|"ProduceResponse(offset)"| P
+    C["ConduitConsumer<br/>consumer group · heartbeats"] -->|FetchRequest| B
+    B --> O[("RocksDB<br/>committed offsets")]
+    M["MerchantRisk engine<br/>YAML rules → ALLOW / FLAG / BLOCK"] -->|"publishes decisions"| B
 ```
 
 ---
@@ -17,8 +28,8 @@ Consumer calls:  ConduitConsumer.poll()  →  ConsumerRecord(offset, topic, payl
 ## Quick demo
 
 ```bash
-git clone https://github.com/shreyshringare/conduit-platform
-cd conduit-platform
+git clone https://github.com/shreyshringare/Conduit
+cd Conduit
 make up       # docker compose up --build -d + waits for health
 make demo     # runs 3 curl commands, pretty-prints results
 make down     # tear down
